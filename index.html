@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="es-UY"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ingresos por origen · FAS</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f3f1;color:#1f1f1f;font:16px "Segoe UI",Arial,sans-serif}main{max-width:1640px;margin:auto;padding:clamp(18px,4vw,54px)}header{border-top:5px solid #c65312;padding:22px 0}h1{font-size:clamp(28px,4vw,44px);margin:0}header p{color:#585858;margin:.5em 0}form{display:flex;align-items:end;gap:12px;flex-wrap:wrap;padding:20px;background:white;border:1px solid #dedad6;border-radius:8px}label{display:grid;gap:6px;font-weight:600;flex:1;min-width:0}select,button{font:inherit;padding:9px 12px;border-radius:5px}select{border:1px solid #aaa;background:white;width:100%}button{background:#883909;border:0;color:white;cursor:pointer}h2{font-size:19px;margin:26px 0 12px}.detalle{overflow:auto;background:white;max-height:69vh}table{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}td,th{padding:9px 12px;text-align:left;white-space:nowrap;border-bottom:1px solid #dedad6}th{position:sticky;top:0;background:#1f1f1f;color:white}tr:nth-child(even){background:#faf9f8}td:nth-child(n+10){text-align:right;font-variant-numeric:tabular-nums}
+@page{size:landscape;margin:8mm}@media print{body{background:white}main{padding:0}form{display:none}.detalle{overflow:visible;max-height:none}table{font-size:8pt}td,th{white-space:normal;padding:3px;overflow-wrap:anywhere}th{position:static;color:black;background:white}tr{break-inside:avoid}h1{font-size:16pt}}
+</style></head>
+<body><main><header><h1>Ingresos por origen</h1><p>Remitos desde el 26/12/2025</p></header>
+<form action="/" method="get"><label>Origen<select name="origen" required onchange="this.form.requestSubmit()"><option value="">Seleccionar origen</option>{{opciones}}</select></label><button type="submit">Consultar</button></form>
+<h2>{{resumen}}</h2><div class="detalle">{{tabla}}</div></main></body></html>
