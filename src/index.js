@@ -6,6 +6,17 @@ const camposSQL = columnas.map(nombre => nombre === "FechaRto"
   ? 'to_char("FechaRto", \'DD/MM/YYYY\') AS "FechaRto"'
   : '"' + nombre + '"').join(", ");
 
+const mesesCalendario = ["enero", "febrero", "marzo", "abril", "mayo", "junio",
+  "julio", "agosto", "setiembre", "octubre", "noviembre", "diciembre"];
+
+function numeroMes(valor) {
+  const nombre = valor.toLowerCase().replace("septiembre", "setiembre");
+  const numero = Number(nombre);
+  if (Number.isInteger(numero) && numero >= 1 && numero <= 12) return numero;
+  const posicion = mesesCalendario.indexOf(nombre);
+  return posicion >= 0 ? posicion + 1 : 13;
+}
+
 function escapar(valor) {
   return String(valor ?? "").replace(/[&<>"']/g, c => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -69,8 +80,11 @@ export default {
         FROM public.vw_ingresos_proveedores WHERE origen_filtro IS NOT NULL`);
       function opcionesPeriodo(campo, seleccionado) {
         const valores = [...new Set(periodos.rows.map(fila => fila[campo]).filter(Boolean))];
-        valores.sort((a, b) => a.localeCompare(b, "es", {numeric: true}));
-        if (campo === "ano") valores.reverse();
+        if (campo === "mes") {
+          valores.sort((a, b) => numeroMes(a) - numeroMes(b));
+        } else {
+          valores.sort((a, b) => b.localeCompare(a, "es", {numeric: true}));
+        }
         return valores.map(valor => '<option value="' + escapar(valor) + '"' +
           (valor === seleccionado ? " selected" : "") + '>' + escapar(valor) + '</option>').join("");
       }
