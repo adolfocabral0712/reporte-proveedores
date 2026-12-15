@@ -1,6 +1,4 @@
-import { Buffer } from "node:buffer";
 import { Client } from "pg";
-import { timingSafeEqual } from "node:crypto";
 import plantilla from "../index.html";
 
 const columnas = ["Ano", "Mes", "FechaRto", "Tipo_Remito", "NombreEmpresa", "Monte", "NombreProd2", "RtoOrigen", "Matricula", "BrutoTon", "TaraTon", "Neto", "Densidad Promedio", "Metros Cubicos"];
@@ -25,22 +23,10 @@ function respuesta(texto, estado = 200, headers = {}) {
   }});
 }
 
-async function autorizado(request, clave) {
-  const esperado = "Basic " + Buffer.from("fas:" + clave, "utf8").toString("base64");
-  const hash = texto => crypto.subtle.digest("SHA-256", new TextEncoder().encode(texto));
-  return timingSafeEqual(await hash(request.headers.get("Authorization") || ""), await hash(esperado));
-}
-
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (!["/", "/prueba"].includes(url.pathname)) return respuesta("Ruta no encontrada.", 404);
-    if (!env.CLAVE_INTERNA) return respuesta("Falta configurar el acceso interno.", 503);
-    if (!await autorizado(request, env.CLAVE_INTERNA)) {
-      return respuesta("Acceso interno de FAS.", 401, {
-        "WWW-Authenticate": 'Basic realm="Reportes FAS", charset="UTF-8"'
-      });
-    }
     if (request.method !== "GET") return respuesta("Método no permitido.", 405, {Allow: "GET"});
     const db = new Client({connectionString: env.HYPERDRIVE.connectionString, connectionTimeoutMillis: 10000});
     try {
