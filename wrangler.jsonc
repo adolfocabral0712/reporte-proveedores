@@ -4,13 +4,6 @@
   "main": "src/index.js",
   "compatibility_date": "2025-02-04",
   "compatibility_flags": ["nodejs_compat"],
-  "observability": {
-    "enabled": true
-  },
-  "hyperdrive": [
-    {
-      "binding": "HYPERDRIVE",
-      "id": "e912bd06caea4579b7b2ba470024ebe0"
-    }
-  ]
+  "observability": {"enabled": true},
+  "hyperdrive": [{"binding": "HYPERDRIVE", "id": "e912bd06caea4579b7b2ba470024ebe0"}]
 }
