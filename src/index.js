@@ -42,7 +42,7 @@ function respuesta(texto, estado = 200, headers = {}) {
     "Cache-Control": "private, no-store",
     "Referrer-Policy": "no-referrer",
     "X-Content-Type-Options": "nosniff",
-    "X-Frame-Options": "DENY",
+    "Content-Security-Policy": "frame-ancestors https://dashboardlateral.fas-uy.workers.dev",
     ...headers
   }});
 }
