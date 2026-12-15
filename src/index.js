@@ -63,25 +63,40 @@ export default {
       const lista = await db.query("SELECT DISTINCT origen_filtro FROM public.vw_ingresos_proveedores WHERE origen_filtro IS NOT NULL ORDER BY origen_filtro");
       const opciones = lista.rows.map(({origen_filtro: nombre}) =>
         '<option value="' + escapar(nombre) + '"' + (nombre === origen ? " selected" : "") + ">" + escapar(nombre) + "</option>").join("");
+      const ano = url.searchParams.get("ano") || "";
+      const mes = url.searchParams.get("mes") || "";
+      const periodos = await db.query(`SELECT DISTINCT btrim("Ano"::text) AS ano, btrim("Mes"::text) AS mes
+        FROM public.vw_ingresos_proveedores WHERE origen_filtro IS NOT NULL`);
+      function opcionesPeriodo(campo, seleccionado) {
+        const valores = [...new Set(periodos.rows.map(fila => fila[campo]).filter(Boolean))];
+        valores.sort((a, b) => a.localeCompare(b, "es", {numeric: true}));
+        if (campo === "ano") valores.reverse();
+        return valores.map(valor => '<option value="' + escapar(valor) + '"' +
+          (valor === seleccionado ? " selected" : "") + '>' + escapar(valor) + '</option>').join("");
+      }
       const filas = origen ? (await db.query(
         `SELECT ${camposSQL}
          FROM public.vw_ingresos_proveedores
          WHERE origen_filtro = $1
+           AND ($2::text = '' OR btrim("Ano"::text) = $2)
+           AND ($3::text = '' OR btrim("Mes"::text) = $3)
          ORDER BY
            CASE WHEN btrim("Remito") ~ '^[0-9]+$' THEN btrim("Remito")::numeric END ASC NULLS LAST,
            NULLIF(btrim("Remito"), '') ASC NULLS LAST,
            public.vw_ingresos_proveedores."FechaRto" DESC, "RtoOrigen", "Matricula"`,
-        [origen]
+        [origen, ano, mes]
       )).rows : [];
       const valores = {
         opciones,
+        anos: opcionesPeriodo("ano", ano),
+        meses: opcionesPeriodo("mes", mes),
         exportar: filas.length ? '<button type="button" id="exportar">Exportar a XLSX</button>' : "",
         resumen: origen ? escapar(origen) + " · " + filas.length.toLocaleString("es-UY") + " ingresos" : "Elegí un origen para consultar los ingresos.",
         tabla: filas.length ? "<table><thead><tr>" + columnas.map(c => "<th>" + escapar(c) + "</th>").join("") +
           "</tr></thead><tbody>" + filas.map(f => "<tr>" + columnas.map(c => mostrarCelda(c, f[c])).join("") + "</tr>").join("") +
           "</tbody></table>" : ""
       };
-      return respuesta(plantilla.replace(/\{\{(opciones|resumen|tabla|exportar)\}\}/g, (_, k) => valores[k]), 200, {
+      return respuesta(plantilla.replace(/\{\{(opciones|anos|meses|resumen|tabla|exportar)\}\}/g, (_, k) => valores[k]), 200, {
         "Content-Type": "text/html; charset=utf-8"
       });
     } catch (err) {
