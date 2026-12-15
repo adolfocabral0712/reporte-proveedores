@@ -64,7 +64,13 @@ export default {
       const opciones = lista.rows.map(({origen_filtro: nombre}) =>
         '<option value="' + escapar(nombre) + '"' + (nombre === origen ? " selected" : "") + ">" + escapar(nombre) + "</option>").join("");
       const filas = origen ? (await db.query(
-        'SELECT ' + camposSQL + ' FROM public.vw_ingresos_proveedores WHERE origen_filtro = $1 ORDER BY public.vw_ingresos_proveedores."FechaRto" DESC, "RtoOrigen", "Matricula"',
+        `SELECT ${camposSQL}
+         FROM public.vw_ingresos_proveedores
+         WHERE origen_filtro = $1
+         ORDER BY
+           CASE WHEN btrim("Remito") ~ '^[0-9]+$' THEN btrim("Remito")::numeric END ASC NULLS LAST,
+           NULLIF(btrim("Remito"), '') ASC NULLS LAST,
+           public.vw_ingresos_proveedores."FechaRto" DESC, "RtoOrigen", "Matricula"`,
         [origen]
       )).rows : [];
       const valores = {
