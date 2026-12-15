@@ -2,9 +2,93 @@
 <html lang="es-UY"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ingresos por origen · FAS</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f4f3f1;color:#1f1f1f;font:16px "Segoe UI",Arial,sans-serif}main{max-width:1640px;margin:auto;padding:clamp(18px,4vw,54px)}header{border-top:5px solid #c65312;padding:22px 0}h1{font-size:clamp(28px,4vw,44px);margin:0}header p{color:#585858;margin:.5em 0}form{display:flex;align-items:end;gap:12px;flex-wrap:wrap;padding:20px;background:white;border:1px solid #dedad6;border-radius:8px}label{display:grid;gap:6px;font-weight:600;flex:1;min-width:0}select,button{font:inherit;padding:9px 12px;border-radius:5px}select{border:1px solid #aaa;background:white;width:100%}button{background:#883909;border:0;color:white;cursor:pointer}h2{font-size:19px;margin:26px 0 12px}.detalle{overflow:auto;background:white;max-height:69vh}table{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}td,th{padding:9px 12px;text-align:left;white-space:nowrap;border-bottom:1px solid #dedad6}th{position:sticky;top:0;background:#1f1f1f;color:white}tr:nth-child(even){background:#faf9f8}td:nth-child(n+10){text-align:right;font-variant-numeric:tabular-nums}
+*{box-sizing:border-box}body{margin:0;background:#f4f3f1;color:#1f1f1f;font:16px "Segoe UI",Arial,sans-serif}main{max-width:1640px;margin:auto;padding:clamp(18px,4vw,54px)}header{border-top:5px solid #c65312;padding:22px 0}h1{font-size:clamp(28px,4vw,44px);margin:0}header p{color:#585858;margin:.5em 0}form{display:flex;align-items:end;gap:12px;flex-wrap:wrap;padding:20px;background:white;border:1px solid #dedad6;border-radius:8px}label{display:grid;gap:6px;font-weight:600;flex:1;min-width:0}select,button{font:inherit;padding:9px 12px;border-radius:5px}select{border:1px solid #aaa;background:white;width:100%}button{background:#883909;border:0;color:white;cursor:pointer}h2{font-size:19px;margin:26px 0 12px}.detalle{overflow:auto;background:white;max-height:69vh}table{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}td,th{padding:9px 12px;text-align:left;white-space:nowrap;border-bottom:1px solid #dedad6}th{position:sticky;top:0;background:#1f1f1f;color:white}tr:nth-child(even){background:#faf9f8}td[data-numero]{text-align:right;font-variant-numeric:tabular-nums}
 @page{size:landscape;margin:8mm}@media print{body{background:white}main{padding:0}form{display:none}.detalle{overflow:visible;max-height:none}table{font-size:8pt}td,th{white-space:normal;padding:3px;overflow-wrap:anywhere}th{position:static;color:black;background:white}tr{break-inside:avoid}h1{font-size:16pt}}
 </style></head>
 <body><main><header><h1>Ingresos por origen</h1><p>Remitos desde el 26/12/2025</p></header>
-<form action="/" method="get"><label>Origen<select name="origen" required onchange="this.form.requestSubmit()"><option value="">Seleccionar origen</option>{{opciones}}</select></label><button type="submit">Consultar</button></form>
-<h2>{{resumen}}</h2><div class="detalle">{{tabla}}</div></main></body></html>
+<form action="/" method="get"><label>Origen<select name="origen" required onchange="this.form.requestSubmit()"><option value="">Seleccionar origen</option>{{opciones}}</select></label><button type="submit">Consultar</button>{{exportar}}</form>
+<h2>{{resumen}}</h2><div class="detalle">{{tabla}}</div></main>
+
+<script>
+const xml = value => String(value).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+// Empaqueta las partes XML en un ZIP sin compresión, compatible con Excel.
+function crearZip(archivos) {
+  const encoder = new TextEncoder();
+  const partes = [], directorio = [];
+  const tablaCRC = Uint32Array.from({length: 256}, (_, n) => {
+    for (let i = 0; i < 8; i++) n = (n >>> 1) ^ ((n & 1) ? 0xedb88320 : 0);
+    return n >>> 0;
+  });
+  let posicion = 0, tamDirectorio = 0;
+  for (const [ruta, contenido] of Object.entries(archivos)) {
+    const nombre = encoder.encode(ruta), datos = encoder.encode(contenido);
+    let crc = 0xffffffff;
+    for (const byte of datos) crc = tablaCRC[(crc ^ byte) & 255] ^ (crc >>> 8);
+    crc = (crc ^ 0xffffffff) >>> 0;
+    const local = new Uint8Array(30), central = new Uint8Array(46);
+    const l = new DataView(local.buffer), c = new DataView(central.buffer);
+    l.setUint32(0, 0x04034b50, true);
+    c.setUint32(0, 0x02014b50, true);
+    c.setUint16(4, 20, true);
+    for (const [vista, base] of [[l, 4], [c, 6]]) {
+      vista.setUint16(base, 20, true);
+      vista.setUint16(base + 8, 33, true); // 1 de enero de 1980, fecha mínima ZIP.
+      vista.setUint32(base + 10, crc, true);
+      vista.setUint32(base + 14, datos.length, true);
+      vista.setUint32(base + 18, datos.length, true);
+      vista.setUint16(base + 22, nombre.length, true);
+    }
+    c.setUint32(42, posicion, true);
+    partes.push(local, nombre, datos);
+    directorio.push(central, nombre);
+    posicion += local.length + nombre.length + datos.length;
+    tamDirectorio += central.length + nombre.length;
+  }
+  const fin = new Uint8Array(22), f = new DataView(fin.buffer);
+  f.setUint32(0, 0x06054b50, true);
+  f.setUint16(8, directorio.length / 2, true);
+  f.setUint16(10, directorio.length / 2, true);
+  f.setUint32(12, tamDirectorio, true);
+  f.setUint32(16, posicion, true);
+  return new Blob([...partes, ...directorio, fin], {type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+}
+
+function crearLibro(tabla) {
+  const ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+  const rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const pkg = "http://schemas.openxmlformats.org/package/2006/relationships";
+  const mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.";
+  const filas = Array.from(tabla.rows, (fila, i) => {
+    const celdas = Array.from(fila.cells, (celda, j) => {
+      const ref = String.fromCharCode(65 + j) + (i + 1);
+      if (celda.dataset.numero !== undefined) {
+        const estilo = {"2": 1, "3": 2}[celda.dataset.decimales] || 0;
+        return '<c r="' + ref + '" s="' + estilo + '"><v>' + Number(celda.dataset.numero) + '</v></c>';
+      }
+      return '<c r="' + ref + '" t="inlineStr"><is><t xml:space="preserve">' + xml(celda.textContent) + '</t></is></c>';
+    });
+    return '<row r="' + (i + 1) + '">' + celdas.join("") + '</row>';
+  });
+  return crearZip({
+    "[Content_Types].xml": '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="' + mime + 'sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="' + mime + 'worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="' + mime + 'styles+xml"/></Types>',
+    "_rels/.rels": '<Relationships xmlns="' + pkg + '"><Relationship Id="rId1" Type="' + rel + '/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+    "xl/workbook.xml": '<workbook xmlns="' + ns + '" xmlns:r="' + rel + '"><sheets><sheet name="Ingresos" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    "xl/_rels/workbook.xml.rels": '<Relationships xmlns="' + pkg + '"><Relationship Id="rId1" Type="' + rel + '/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="' + rel + '/styles" Target="styles.xml"/></Relationships>',
+    "xl/styles.xml": '<styleSheet xmlns="' + ns + '"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.000"/></numFmts><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
+    "xl/worksheets/sheet1.xml": '<worksheet xmlns="' + ns + '"><cols><col min="1" max="15" width="19" customWidth="1"/></cols><sheetData>' + filas.join("") + '</sheetData><autoFilter ref="A1:O' + filas.length + '"/></worksheet>'
+  });
+}
+
+document.getElementById("exportar")?.addEventListener("click", () => {
+  const tabla = document.querySelector(".detalle table");
+  const origen = new URLSearchParams(location.search).get("origen") || "Origen";
+  const enlace = document.createElement("a");
+  enlace.href = URL.createObjectURL(crearLibro(tabla));
+  enlace.download = "Ingresos - " + origen.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-").slice(0, 120) + ".xlsx";
+  document.body.append(enlace);
+  enlace.click();
+  enlace.remove();
+  setTimeout(() => URL.revokeObjectURL(enlace.href), 30000);
+});
+</script></body></html>
