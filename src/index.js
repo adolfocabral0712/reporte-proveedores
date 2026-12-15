@@ -1,7 +1,7 @@
 import { Client } from "pg";
 import plantilla from "../index.html";
 
-const columnas = ["Ano", "Mes", "FechaRto", "Tipo_Remito", "NombreEmpresa", "Monte", "NombreProd2", "RtoOrigen", "Matricula", "BrutoTon", "TaraTon", "Neto", "Densidad Promedio", "Metros Cubicos"];
+const columnas = ["Ano", "Mes", "FechaRto", "Tipo_Remito", "NombreEmpresa", "Monte", "NombreProd2", "Remito", "RtoOrigen", "Matricula", "BrutoTon", "TaraTon", "Neto", "Densidad Promedio", "Metros Cubicos"];
 const camposSQL = columnas.map(nombre => nombre === "FechaRto"
   ? 'to_char("FechaRto", \'DD/MM/YYYY\') AS "FechaRto"'
   : '"' + nombre + '"').join(", ");
@@ -10,6 +10,30 @@ function escapar(valor) {
   return String(valor ?? "").replace(/[&<>"']/g, c => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   })[c]);
+}
+
+const medidas = new Set(columnas.slice(columnas.indexOf("BrutoTon")));
+
+function mostrarCelda(columna, valor) {
+  if (!medidas.has(columna)) return "<td>" + escapar(valor) + "</td>";
+  const original = String(valor ?? "").trim();
+  let decimal = original;
+  if (/^[+-]?\d{1,3}(?:\.\d{3})+,\d+$/.test(original)) {
+    decimal = original.replaceAll(".", "").replace(",", ".");
+  } else if (/^[+-]?\d{1,3}(?:,\d{3})+\.\d+$/.test(original)) {
+    decimal = original.replaceAll(",", "");
+  } else if (/^[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(original)) {
+    decimal = original.replace(",", ".");
+  } else {
+    return "<td>" + escapar(valor) + "</td>";
+  }
+  const decimales = {"BrutoTon": 2, "TaraTon": 2, "Neto": 2, "Densidad Promedio": 3}[columna];
+  const visible = decimales === undefined ? decimal.replace(".", ",") :
+    Number(decimal).toLocaleString("es-UY", {
+      useGrouping: false, minimumFractionDigits: decimales, maximumFractionDigits: decimales
+    });
+  const formato = decimales === undefined ? "" : ' data-decimales="' + decimales + '"';
+  return '<td data-numero="' + decimal + '"' + formato + '>' + visible + "</td>";
 }
 
 function respuesta(texto, estado = 200, headers = {}) {
@@ -45,12 +69,13 @@ export default {
       )).rows : [];
       const valores = {
         opciones,
+        exportar: filas.length ? '<button type="button" id="exportar">Exportar a XLSX</button>' : "",
         resumen: origen ? escapar(origen) + " · " + filas.length.toLocaleString("es-UY") + " ingresos" : "Elegí un origen para consultar los ingresos.",
         tabla: filas.length ? "<table><thead><tr>" + columnas.map(c => "<th>" + escapar(c) + "</th>").join("") +
-          "</tr></thead><tbody>" + filas.map(f => "<tr>" + columnas.map(c => "<td>" + escapar(f[c]) + "</td>").join("") + "</tr>").join("") +
+          "</tr></thead><tbody>" + filas.map(f => "<tr>" + columnas.map(c => mostrarCelda(c, f[c])).join("") + "</tr>").join("") +
           "</tbody></table>" : ""
       };
-      return respuesta(plantilla.replace(/\{\{(opciones|resumen|tabla)\}\}/g, (_, k) => valores[k]), 200, {
+      return respuesta(plantilla.replace(/\{\{(opciones|resumen|tabla|exportar)\}\}/g, (_, k) => valores[k]), 200, {
         "Content-Type": "text/html; charset=utf-8"
       });
     } catch (err) {
